@@ -22,11 +22,22 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
 using System.Text;
+using CloudinaryDotNet;
 
 var builder = WebApplication.CreateBuilder(args);
 
 var mongoSettings = builder.Configuration.GetSection("MongoDbSettings").Get<MongoDbSettings>()!;
 var frontendDomain = builder.Configuration.GetSection("Frontend").GetValue<string>("Domain")!;
+var cloudinarySettings = builder.Configuration.GetSection("CloudinarySettings");
+
+var cloudinaryAccount = new Account(
+  cloudinarySettings.GetValue<string>("CloudName"),
+  cloudinarySettings.GetValue<string>("ApiKey"),
+  cloudinarySettings.GetValue<string>("ApiSecret")
+);
+
+var cloudinary = new Cloudinary(cloudinaryAccount);
+
 
 builder.Services.AddControllers()
 .AddJsonOptions(options =>
@@ -91,6 +102,22 @@ string? tokenKeyString = builder.Configuration.GetSection("JwtSettings:Token").V
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+
+                if (!string.IsNullOrEmpty(accessToken) &&
+                    context.HttpContext.Request.Path.StartsWithSegments("/Hubs/Chat"))
+                {
+                    context.Token = accessToken;
+                }
+
+                return Task.CompletedTask;
+            }
+        };
+
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuerSigningKey = true,
@@ -102,6 +129,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
+builder.Services.AddSingleton(cloudinary);
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IChatService, ChatService>();
@@ -152,6 +180,20 @@ app.UseCors("AllowFrontend");
 app.UseAuthentication();
 
 app.UseAuthorization();
+
+app.MapGet("/health", () => "Health check passed!");
+
+app.MapPost("/test/file-upload", async (IFormFile? file, IFileService fileService) =>
+{
+    if (file is null || file.Length == 0)
+        return Results.BadRequest(new { Message = "File is required" });
+
+    var imageUrl = await fileService.UploadImageAsync(file);
+
+    return string.IsNullOrWhiteSpace(imageUrl)
+        ? Results.BadRequest(new { Message = "File upload failed" })
+        : Results.Ok(new { Url = imageUrl });
+}).DisableAntiforgery();
 
 app.MapControllers();
 

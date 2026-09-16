@@ -86,12 +86,15 @@ public sealed class GroupController : ControllerBase
         if (chat is null)
             return BadRequest(new JustMessageResponse("Group Chat not created"));
 
-        string? imageUrl = null;
-        if (groupReq.GroupAvatar != null)
+        string? imageUrl = groupReq.GroupAvatar is not null
+                                        ? await _fileService.UploadImageAsync(groupReq.GroupAvatar)
+                                        : null;
+
+        /* if (groupReq.GroupAvatar != null)
         {
             var relativeUrl = await _fileService.ImageUploadAsync(groupReq.GroupAvatar);
             imageUrl = $"{Request.Scheme}://{Request.Host}{relativeUrl}";
-        }
+        } */
 
         var group = await _groupService.CreateGroup(groupReq.GroupName,
                                                     groupReq.GroupAlias,
@@ -134,12 +137,9 @@ public sealed class GroupController : ControllerBase
         if (!isAdmin && !isOwner)
             return Forbid("Admins or owners can add users to group");
 
-        string? imageUrl = null;
-        if (body.Avatar != null)
-        {
-            var relativeUrl = await _fileService.ImageUploadAsync(body.Avatar);
-            imageUrl = $"{Request.Scheme}://{Request.Host}{relativeUrl}";
-        }
+        string? imageUrl = body.Avatar is not null
+                                    ? await _fileService.UploadImageAsync(body.Avatar)
+                                    : group.AvatarUrl;
 
         var updatedGroup = await _groupService.UpdateGroup(group, body.Name, body.Alias, body.Description, imageUrl);
 

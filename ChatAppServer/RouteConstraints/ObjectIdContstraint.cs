@@ -1,5 +1,4 @@
-﻿
-using MongoDB.Bson;
+﻿using MongoDB.Bson;
 
 namespace ChatAppServer.RouteConstraints;
 

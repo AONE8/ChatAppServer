@@ -29,13 +29,9 @@ public class AuthController : ControllerBase
         if (_authService.UserExists(userSignup.Email, userSignup.Alias))
             return BadRequest(new JustMessageResponse("User already exists"));
 
-        string? imageUrl = null;
-
-        if (userSignup.Avatar != null)
-        {
-            var relativeUrl = await _fileService.ImageUploadAsync(userSignup.Avatar);
-            imageUrl = $"{Request.Scheme}://{Request.Host}{relativeUrl}";
-        }
+        string? imageUrl = userSignup.Avatar is not null
+                                     ? await _fileService.UploadImageAsync(userSignup.Avatar) 
+                                     : null;
 
         var (hashedPassword, salt) = _authService.HashPassword(userSignup.Password);
 
@@ -84,10 +80,9 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> UpdateRefreshToken()
     {
         const string COOKIE_KEY = "X-Refresh-Token";
-
+        Console.WriteLine($"Cookies: {string.Join(", ", Request.Cookies)}");
         if (!Request.Cookies.TryGetValue(COOKIE_KEY, out var refreshToken) && string.IsNullOrEmpty(refreshToken))
             return NotFound(new JustMessageResponse("Updating refresh token failed"));
-
         var user = await _authService.GetUserByRefershToken(refreshToken);
 
         if (user is null)

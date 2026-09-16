@@ -299,14 +299,15 @@ public class UserController : ControllerBase
 
         var userId = GetUserId;
 
-        var user = (await _userService.GetUser(userId))!;
+        var user = await _userService.GetUser(userId);
 
-        string? imageUrl = null;
-        if (body.Avatar != null)
-        {
-            var relativeUrl = await _fileService.ImageUploadAsync(body.Avatar);
-            imageUrl = $"{Request.Scheme}://{Request.Host}{relativeUrl}";
-        }
+        if (user is null)
+            return NotFound(new JustMessageResponse("User not found"));
+
+        string? imageUrl =  await _fileService.UploadImageAsync(body.Avatar);
+
+        if (string.IsNullOrWhiteSpace(imageUrl))
+            return BadRequest(new JustMessageResponse("Avatar upload failed"));
 
         if(user.AvatarUrl is not null && !await _fileService.RemoveImageAsync(user.AvatarUrl))
         {
@@ -321,7 +322,11 @@ public class UserController : ControllerBase
         }
 
         var profile = await _userService.GetProfile(user.Id);
-        string? avatarUrl = profile!.IsShownAvatar ? user.AvatarUrl : null;
+
+        if (profile is null)
+            return BadRequest(new JustMessageResponse("User profile not found"));
+
+        string? avatarUrl = profile.IsShownAvatar ? user.AvatarUrl : null;
 
         await _hubContext.Clients.All.UpdateUserAvatar(avatarUrl, user.Id.ToString());
 
